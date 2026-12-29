@@ -470,3 +470,30 @@ document.addEventListener("click", () => setTimeout(stars));
 stars();
 }
 </script>
+<style>
+#burger{position:fixed;top:.8rem;right:.8rem;z-index:30;padding:.3rem .8rem;font-size:1.5rem;font-style:normal}
+#menu{position:fixed;top:0;right:0;bottom:0;width:min(20rem,85vw);z-index:25;overflow-y:auto;box-sizing:border-box;padding:4.5rem 1rem 6rem;background:#f1f3f4;box-shadow:-6px 0 20px #0004}
+#menu[hidden]{display:none}
+#menu>button{width:100%;margin-top:.6rem}
+</style>
+<script>
+{
+const burger = Object.assign(el("button", "☰"), { id: "burger" });
+const menu = Object.assign(el("div"), { id: "menu", hidden: true });
+burger.setAttribute("aria-label", "Menu");
+
+const weightCard = [...document.querySelectorAll("details")].find(d => d.querySelector("summary")?.textContent.includes("My weight"));
+const signButton = [...document.querySelectorAll("button")].find(b => /sign (in|out)/i.test(b.textContent));
+[...document.querySelectorAll("h2")].find(h => h.textContent === "Profile")?.remove();
+menu.append(...[me, weightCard, signButton].filter(Boolean));
+document.body.append(burger, menu);
+
+function toggle(open) {
+  menu.hidden = !open;
+  burger.textContent = open ? "✕" : "☰";
+}
+burger.onclick = () => toggle(menu.hidden);
+document.querySelector("nav").addEventListener("click", () => toggle(false));
+if (!profile) toggle(true);
+}
+</script>
