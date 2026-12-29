@@ -497,3 +497,39 @@ document.querySelector("nav").addEventListener("click", () => toggle(false));
 if (!profile) toggle(true);
 }
 </script>
+<style>
+.plan{width:100%;border-collapse:collapse;margin:.6rem 0;font-size:.9rem;color:#24282b;background:#fff}
+.plan th{background:#0f1b2d;color:#fff}
+.plan th,.plan td{border:1px solid #24282b;padding:.4rem;text-align:center}
+.plan th:first-child,.plan td:first-child{text-align:left}
+</style>
+<script>
+{
+function tables() {
+  document.querySelectorAll("main details").forEach(card => {
+    const day = card.querySelector("summary")?.textContent.split(" ")[0];
+    const list = card.querySelector("ul");
+    if (!/^(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day$/.test(day) || !list || card.dataset.table) return;
+    card.dataset.table = "yes";
+    const table = el("table");
+    table.className = "plan";
+    table.innerHTML = "<tr><th>Exercise</th><th>Sets</th><th>Reps</th><th>Rest (s)</th></tr>";
+    const extra = el("div");
+    for (const li of list.children) {
+      const text = li.textContent;
+      if (text.startsWith("Title:")) extra.prepend(el("h3", text.slice(6)));
+      else if (!text.includes("|")) extra.append(el("p", text));
+      else {
+        const tr = table.insertRow();
+        text.split("|").forEach(v => tr.insertCell().textContent = v);
+      }
+    }
+    list.style.display = "none";
+    if (table.rows.length > 1) extra.append(table);
+    list.after(extra);
+  });
+}
+new MutationObserver(tables).observe(document.querySelector("main"), { childList: true, subtree: true });
+tables();
+}
+</script>

@@ -208,3 +208,48 @@ old.onchange = async () => {
   show();
 };
 </script>
+<style>
+#days table{width:100%;border-collapse:collapse;background:#fff}
+#days th{background:#24282b;color:#fff;font-size:.85rem}
+#days td input{margin:0;padding:.3rem;border-width:1px}
+#days td:first-child{width:45%}
+</style>
+<script>
+fetch("exercises.json").then(r => r.json()).then(plan => {
+  const make = (tag, props = {}) => Object.assign(document.createElement(tag), props);
+  document.querySelectorAll("#days label").forEach(label => {
+    const day = label.firstChild.textContent;
+    const box = label.querySelector("textarea");
+    const lines = plan[day] || [];
+    const title = make("input", { placeholder: "Title, e.g. Upper body" });
+    title.value = (lines.find(l => l.startsWith("Title:")) || "").slice(6).trim();
+    const notes = make("textarea", { rows: 2, placeholder: "Notes, e.g. 5-minute warm-up (or Rest day)" });
+    notes.value = lines.filter(l => !l.includes("|") && !l.startsWith("Title:")).join("\n");
+    const table = make("table");
+    table.innerHTML = "<tr><th>Exercise</th><th>Sets</th><th>Reps</th><th>Rest (s)</th><th></th></tr>";
+
+    function save() {
+      const rows = [...table.querySelectorAll("tr")].slice(1)
+        .map(tr => [...tr.querySelectorAll("input")].map(i => i.value.replace(/\|/g, "/")))
+        .filter(v => v[0].trim()).map(v => v.join("|"));
+      box.value = [title.value && "Title: " + title.value, notes.value, ...rows].filter(Boolean).join("\n");
+    }
+    function addRow(values = []) {
+      const tr = table.insertRow();
+      for (let i = 0; i < 4; i++) tr.insertCell().append(make("input", { value: values[i] || "" }));
+      const del = make("button", { textContent: "✕" });
+      del.onclick = () => { tr.remove(); save(); };
+      tr.insertCell().append(del);
+    }
+
+    lines.filter(l => l.includes("|")).forEach(l => addRow(l.split("|")));
+    const add = make("button", { textContent: "+ Add exercise" });
+    add.onclick = () => addRow();
+    const wrap = make("div");
+    wrap.append(make("h2", { textContent: day }), title, notes, table, add);
+    wrap.oninput = save;
+    label.before(wrap);
+    label.style.display = "none";
+  });
+});
+</script>
