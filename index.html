@@ -194,9 +194,17 @@ for (const node of [...main.children]) {
 }
 
 const today = new Date().toLocaleDateString("en-US", { weekday: "long" });
-pages.Exercise.innerHTML = "<h2>Weekly exercise plan</h2>" + Object.entries(plan).map(([d, text]) =>
-  `<details ${d === today ? "open" : ""}><summary>${d}${d === today ? " · Today" : ""}</summary>
-   <ul>${text.split(",").map(x => `<li>${x.trim()}</li>`).join("")}</ul></details>`).join("");
+pages.Exercise.append(el("h2", "Weekly exercise plan"));
+fetch("exercises.json").then(r => r.json()).then(saved => {
+  for (const name of ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]) {
+    const d = el("details");
+    d.open = name === today;
+    const list = el("ul");
+    for (const x of saved[name]?.length ? saved[name] : ["Nothing planned"]) list.append(el("li", x));
+    d.append(el("summary", name + (name === today ? " · Today" : "")), list);
+    pages.Exercise.append(d);
+  }
+});
 
 const nav = document.createElement("nav");
 function open(name) {
