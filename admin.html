@@ -1,0 +1,210 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Add recipe</title>
+<style>
+body{font:16px system-ui,sans-serif;max-width:40rem;margin:auto;padding:1rem;background:#eef7f0}
+h1{color:#1f7a4d}
+input,textarea{width:100%;box-sizing:border-box;margin:.3rem 0 .8rem;padding:.6rem;font:inherit;border:1px solid #9cc7a8;border-radius:8px}
+button{background:#1f7a4d;color:#fff;border:0;border-radius:8px;padding:.6rem 1rem;font:inherit;cursor:pointer}
+</style>
+<h1>Add a recipe</h1>
+<textarea id="source" rows="8" placeholder="Paste text or a screenshot here"></textarea>
+<button id="make">Make recipe</button>
+<p id="status"></p>
+<p>Food photo: <input id="photo" type="file" accept="image/*"></p>
+Name <input id="title">
+Calories <input id="calories">
+Protein (grams) <input id="protein">
+Carbs (grams) <input id="carbs">
+Ingredients <textarea id="ingredients" rows="8"></textarea>
+Steps <textarea id="steps" rows="8"></textarea>
+<button id="add">Add recipe</button>
+<button id="download">Download recipes.json</button>
+<div id="saved"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="db.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script>
+let recipes = [];
+fetch("recipes.json", { cache: "no-store" }).then(r => r.json()).then(d => { recipes = d; show(); });
+
+document.onpaste = async e => {
+  const image = e.clipboardData.files[0];
+  if (!image) return;
+  e.preventDefault();
+  status.textContent = "Reading screenshot...";
+  const { data } = await Tesseract.recognize(image, "eng");
+  source.value += "\n" + data.text;
+  status.textContent = "Check the text, then click Make recipe.";
+};
+
+make.onclick = () => {
+  let name = "", cal = "", pro = "", part = "";
+  const ing = [], step = [];
+  for (let line of source.value.split("\n")) {
+    line = line.trim().replace(/^[•▪*-]\s*/, "");
+    if (!line) continue;
+    const c = line.match(/(\d+)\s*(?:kcal|calories|cals?)\b|(?:calories|kcal)\D{0,5}?(\d+)/i);
+    const p = line.match(/(\d+(?:\.\d+)?)\s*g\s*(?:of\s+)?protein\b(?!\s*(?:powder|bar|yog|milk|pasta))|protein\s*[:=-]?\s*(\d+(?:\.\d+)?)\s*g/i);
+    if (c) cal = c[1] || c[2];
+    if (p) pro = (p[1] || p[2]) + " g";
+    if ((c || p) && /^(nutrition|calories|protein|kcal|\d+\s*(kcal|cal|g\s*protein\s*($|[,|])))/i.test(line)) continue;
+    if (/^ingredients\b.{0,20}$/i.test(line)) { part = "ing"; continue; }
+    if (/^(method|steps|instructions|directions)\b.{0,10}$/i.test(line)) { part = "step"; continue; }
+    const numbered = /^(step\s*)?\d+[.)]\s+/i;
+    const text = line.replace(numbered, "");
+    if (part === "step") step.push(text);
+    else if (part === "ing") ing.push(line);
+    else if (numbered.test(line) || line.length > 60) step.push(text);
+    else if (/^[\d½¼¾⅓⅔]/.test(line)) ing.push(line);
+    else if (!name) name = line;
+    else ing.push(line);
+  }
+  title.value = name; calories.value = cal; protein.value = pro;
+    carbs.value = (source.value.match(/(\d+)\s*g\s*(?:of\s+)?carb|carbs?\D{0,5}(\d+)/i) || []).slice(1).find(Boolean) || "";
+  ingredients.value = ing.join("\n"); steps.value = step.join("\n");
+};
+
+let picture = "";
+photo.onchange = async () => {
+  picture = "";
+  if (!photo.files[0]) return;
+  const img = await createImageBitmap(photo.files[0]);
+  const scale = Math.min(1, 800 / img.width);
+  const canvas = document.createElement("canvas");
+  canvas.width = img.width * scale;
+  canvas.height = img.height * scale;
+  canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+  picture = canvas.toDataURL("image/jpeg", 0.8);
+};
+
+const lines = box => box.value.split("\n").filter(s => s.trim());
+let editing = null;
+
+function fill(r) {
+  title.value = r.title || "";
+  calories.value = r.calories || "";
+  protein.value = r.protein || "";
+  ingredients.value = (r.ingredients || []).join("\n");
+  steps.value = (r.steps || []).join("\n");
+  source.value = photo.value = picture = "";
+}
+
+add.onclick = () => {
+  if (!title.value || !ingredients.value) return alert("Add a name and ingredients");
+  const recipe = { photo: picture || editing?.photo || "", title: title.value, calories: calories.value, protein: protein.value, carbs: carbs.value, ingredients: lines(ingredients), steps: lines(steps) };
+  if (editing) recipes[recipes.indexOf(editing)] = recipe;
+  else recipes.unshift(recipe);
+  editing = null;
+  add.textContent = "Add recipe";
+  fill({});
+  show();
+};
+
+function show() {
+  saved.replaceChildren(...recipes.map(r => {
+    const p = document.createElement("p");
+    const edit = document.createElement("button");
+    edit.textContent = "Edit";
+    edit.onclick = () => {
+      editing = r;
+      fill(r);
+      add.textContent = "Save changes";
+      title.scrollIntoView();
+    };
+    const del = document.createElement("button");
+    del.textContent = "Delete";
+    del.onclick = () => {
+      if (!confirm("Delete " + r.title + "?")) return;
+      if (editing === r) { editing = null; add.textContent = "Add recipe"; fill({}); }
+      recipes.splice(recipes.indexOf(r), 1);
+      show();
+    };
+    p.append(r.title + " ", edit, " ", del);
+    return p;
+  }));
+}
+
+download.onclick = () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(recipes, null, 2)]));
+  a.download = "recipes.json";
+  a.click();
+};
+</script>
+<h1>Exercise plan</h1>
+<div id="days"></div>
+<button id="exDownload">Download exercises.json</button>
+<script>
+{
+const names = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const boxes = {};
+for (const name of names) {
+  const label = document.createElement("label");
+  boxes[name] = document.createElement("textarea");
+  boxes[name].rows = 4;
+  boxes[name].placeholder = "One exercise per line";
+  label.append(name, boxes[name]);
+  days.append(label);
+}
+fetch("exercises.json", { cache: "no-store" }).then(r => r.json()).then(plan => {
+  for (const name of names) boxes[name].value = (plan[name] || []).join("\n");
+});
+exDownload.onclick = () => {
+  const plan = {};
+  for (const name of names) plan[name] = boxes[name].value.split("\n").filter(s => s.trim());
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(plan, null, 2)]));
+  a.download = "exercises.json";
+  a.click();
+};
+}
+</script>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;1,800&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
+<style>
+body{font-family:Barlow,system-ui,sans-serif;color:#24282b;max-width:40rem;margin:auto;padding:1rem;min-height:100vh;
+  background:linear-gradient(125deg,#7b3fe4 0 9%,#c9b0f7 9% 14%,#f1f3f4 14% 82%,#e3e7e9 82%) fixed}
+h1,button{font-family:'Barlow Condensed',Impact,sans-serif;text-transform:uppercase;font-style:italic;font-weight:800}
+h1{background:#fff;text-align:center;font-size:2rem;padding:.5rem;border-bottom:6px solid #ffdd00}
+label{display:block;font-weight:600}
+input,textarea{display:block;width:100%;box-sizing:border-box;font:inherit;background:#fff;color:#24282b;border:2px solid #d5dadd;border-left:6px solid #7b3fe4;border-radius:4px;padding:.6rem;margin:.3rem 0 .8rem}
+button{background:#7b3fe4;color:#fff;border:0;border-radius:3px;font-size:1.15rem;padding:.6rem 1.1rem;margin:.2rem;cursor:pointer}
+#download,#exDownload{background:#24282b}
+#saved p{background:#fff;border-left:6px solid #7b3fe4;padding:.6rem}
+#status{font-weight:600;color:#7b3fe4}
+</style>
+<p>Import old recipes (once): <input id="old" type="file" accept=".json"></p>
+<div id="login" style="position:fixed;inset:0;background:#f1f3f4;padding:2rem">
+  <h1>Admin login</h1>
+  <input id="email" type="email" placeholder="Email">
+  <input id="pass" type="password" placeholder="Password">
+  <button id="signIn">Log in</button>
+</div>
+<script>
+db.auth.getSession().then(({ data }) => { if (data.session) login.hidden = true; });
+signIn.onclick = async () => {
+  const { error } = await db.auth.signInWithPassword({ email: email.value, password: pass.value });
+  if (error) return alert(error.message);
+  login.hidden = true;
+};
+async function publishData(name, value) {
+  if (!loaded[name]) return alert("Saved data didn't load. Refresh before publishing.");
+  const { data, error } = await db.from("content").update({ data: value }).eq("key", name).select("key");
+  alert(error || !data.length ? "Not published. Check your login and email." : "Published!");
+}
+download.textContent = "Publish recipes";
+download.onclick = () => publishData("recipes", recipes);
+exDownload.textContent = "Publish exercises";
+exDownload.onclick = () => {
+  const plan = {};
+  document.querySelectorAll("#days label").forEach(l => {
+    plan[l.firstChild.textContent] = l.querySelector("textarea").value.split("\n").filter(s => s.trim());
+  });
+  publishData("exercises", plan);
+};
+old.onchange = async () => {
+  recipes = JSON.parse(await old.files[0].text());
+  show();
+};
+</script>
