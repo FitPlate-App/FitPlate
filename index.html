@@ -541,3 +541,13 @@ new MutationObserver(tables).observe(document.querySelector("main"), { childList
 tables();
 }
 </script>
+<style>
+.quick{grid-template-columns:repeat(3,1fr)}
+</style>
+<script>
+{
+const shake = el("button", "🥤 Protein Shake");
+shake.onclick = () => eat("Protein Shake", 171, 25, 13);
+document.querySelector(".quick").append(shake);
+}
+</script>
