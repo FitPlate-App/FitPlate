@@ -380,3 +380,53 @@ new MutationObserver(check).observe(document.querySelector("main"), { childList:
 check();
 }
 </script>
+<script>
+{
+const keys = ["profile", "day", "diary", "weights", "workouts"];
+const pack = get => JSON.stringify(keys.map(k => get(k) ?? null));
+const local = () => pack(k => localStorage.getItem(k));
+const clear = () => [...keys, "synced", "owner"].forEach(k => localStorage.removeItem(k));
+const button = el("button", "Sign in with Google");
+document.querySelector("h1").after(button);
+let user, busy = false;
+
+async function sync() {
+  if (!user || busy) return;
+  busy = true;
+  const { data: row, error } = await db.from("userdata").select("data").maybeSingle();
+  if (!error) {
+    const mine = local(), cloud = row && pack(k => row.data[k]);
+    if (cloud && cloud !== localStorage.getItem("synced")) {
+      keys.forEach(k => row.data[k] ? localStorage.setItem(k, row.data[k]) : localStorage.removeItem(k));
+      localStorage.setItem("synced", cloud);
+      if (cloud !== mine) location.reload();
+    } else if (mine !== localStorage.getItem("synced")) {
+      const data = Object.fromEntries(keys.map(k => [k, localStorage.getItem(k)]));
+      const result = await db.from("userdata").upsert({ user_id: user.id, data });
+      if (!result.error) localStorage.setItem("synced", mine);
+    }
+  }
+  busy = false;
+}
+
+db.auth.getSession().then(({ data }) => {
+  user = data.session?.user;
+  if (!user) return;
+  const owner = localStorage.getItem("owner");
+  if (owner && owner !== user.id) { clear(); localStorage.setItem("owner", user.id); return location.reload(); }
+  localStorage.setItem("owner", user.id);
+  button.textContent = "Sign out";
+  sync();
+});
+
+button.onclick = async () => {
+  if (!user) return db.auth.signInWithOAuth({ provider: "google", options: { redirectTo: location.origin + location.pathname } });
+  await sync();
+  await db.auth.signOut();
+  clear();
+  location.reload();
+};
+setInterval(() => { if (local() !== localStorage.getItem("synced")) sync(); }, 3000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) sync(); });
+}
+</script>
