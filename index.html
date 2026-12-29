@@ -430,3 +430,43 @@ setInterval(() => { if (local() !== localStorage.getItem("synced")) sync(); }, 3
 document.addEventListener("visibilitychange", () => { if (!document.hidden) sync(); });
 }
 </script>
+<script>
+{
+const card = el("section");
+me.before(card);
+let plan = {};
+
+function stars() {
+  const diary = load("diary", {}), done = load("workouts", { done: {} }).done;
+  const date = new Date();
+  const count = (date.getDay() + 6) % 7;
+  date.setDate(date.getDate() - count);
+  const rows = [];
+  let trophies = 0, fuel = false, move = false;
+
+  for (let i = 0; i <= count; i++, date.setDate(date.getDate() + 1)) {
+    const key = date.toDateString();
+    const day = diary[key];
+    const eaten = day ? day.items.reduce((a, x) => a + x.cal, 0) : 0;
+    fuel = !!day?.goal && eaten >= day.goal * 0.8 && eaten <= day.goal * 1.05;
+    const todo = plan[date.toLocaleDateString("en-US", { weekday: "long" })] || [];
+    move = !!done[key] || /rest/i.test(todo.join(" "));
+    if (fuel && move) trophies++;
+        rows.push(fuel && move ? "#7b3fe4" : fuel || move ? "#ffdd00" : "#e4e8ea");
+  }
+
+    const slices = Array.from({ length: 7 }, (_, i) =>
+    `${rows[i] || "#e4e8ea"} ${i * 360 / 7}deg ${(i + 1) * 360 / 7 - 3}deg, #fff 0 ${(i + 1) * 360 / 7}deg`).join(",");
+  const message = fuel && move ? "Today's slice is full. Brilliant!"
+    : fuel || move ? "Half a slice today. Nice work."
+    : "Every day is a fresh slice.";
+  card.innerHTML = `<b>Fill your FitPlate</b>
+    <div style="width:160px;height:160px;border-radius:50%;margin:1rem auto;border:12px solid #fff;box-shadow:0 4px 14px #0003;background:conic-gradient(${slices})"></div>
+    <div style="text-align:center">${trophies} full slices this week<br>${message}</div>`;
+}
+
+fetch("exercises.json").then(r => r.json()).then(p => { plan = p; stars(); });
+document.addEventListener("click", () => setTimeout(stars));
+stars();
+}
+</script>
